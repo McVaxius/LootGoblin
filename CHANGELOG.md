@@ -1,3 +1,7 @@
+2026-12-06 - 1.1.1.22 - Party restoration after World Visit
+
+- **Fixed party restoration after map shopping.** Loot Goblin uses native same-world and cross-world invites after returning from a World Visit.
+
 2026-11-28 - 1.1.1.20 - Backdrop resource cleanup
 
 - Release background blur and image resources while window fonts load or if glyph validation fails. The configured backdrop returns once fonts are ready.

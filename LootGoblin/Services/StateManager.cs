@@ -18,6 +18,7 @@ using LootGoblin.IPC;
 using Lumina.Excel.Sheets;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Client.System.String;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
@@ -298,6 +299,7 @@ public class StateManager : IDisposable
     private bool marketPartyWasDisbanded;
     private DateTime marketPartyRestoreStartedAt = DateTime.MinValue;
     private DateTime marketLastPartyInviteAt = DateTime.MinValue;
+    private int marketPartyInviteAttempt;
     private string marketOutcomeDetail = string.Empty;
     private bool marketReturnToCompletedWhenDone;
     private string marketEmptorCityKey = string.Empty;
@@ -4778,13 +4780,15 @@ public class StateManager : IDisposable
 
         marketPartyRestoreStartedAt = DateTime.Now;
         marketLastPartyInviteAt = DateTime.MinValue;
+        marketPartyInviteAttempt = 0;
         EnterMarketPurchaseStep(MarketPurchaseStep.RestoringParty, "Restoring the captured party roster...");
         TickMarketPartyRestoration();
     }
 
     private void TickMarketPartyRestoration()
     {
-        if (GetCurrentWorldId() != marketStartingWorldId)
+        var currentWorldId = GetCurrentWorldId();
+        if (currentWorldId != marketStartingWorldId)
         {
             FailMarketReturn("Party restoration stopped because the player left the captured starting world.");
             return;
@@ -4807,12 +4811,9 @@ public class StateManager : IDisposable
         if (marketLastPartyInviteAt == DateTime.MinValue || now - marketLastPartyInviteAt >= MarketPartyInviteInterval)
         {
             marketLastPartyInviteAt = now;
-            foreach (var member in missing)
-            {
-                var worldName = GetWorldName(member.HomeWorldId);
-                CommandHelper.TrySendCommand($"/invite {member.Name}@{worldName}");
-            }
-            _plugin.AddDebugLog($"[MarketPurchase] Invited {missing.Count} missing captured party member(s).");
+            var attempt = ++marketPartyInviteAttempt;
+            var submitted = missing.Count(member => TryInviteTravelMember(member, currentWorldId, attempt));
+            _plugin.AddDebugLog($"[MarketPurchase] Submitted {submitted}/{missing.Count} native party invite request(s); waiting for roster confirmation.");
         }
 
         var timeout = TimeSpan.FromSeconds(_plugin.Configuration.PartyRestoreTimeoutSeconds);
@@ -4838,6 +4839,28 @@ public class StateManager : IDisposable
         _plugin.PrintChat(stopMessage);
         ResetMarketSearchRuntime();
         TransitionTo(BotState.Error, stopMessage);
+    }
+
+    private unsafe bool TryInviteTravelMember(TravelPartyMember member, uint currentWorldId, int attempt)
+    {
+        if (member.ContentId == 0 || member.HomeWorldId is 0 or > ushort.MaxValue)
+            return false;
+
+        try
+        {
+            var proxy = InfoProxyPartyInvite.Instance();
+            if (proxy == null)
+                return false;
+
+            return MarketPartyInvitePolicy.UseSameWorldRoute(currentWorldId, member.HomeWorldId, attempt)
+                ? proxy->InviteToParty(member.ContentId, member.Name, (ushort)member.HomeWorldId)
+                : proxy->InviteToPartyContentId(member.ContentId, 0);
+        }
+        catch (Exception ex)
+        {
+            _plugin.AddDebugLog($"[MarketPurchase] Native party invite failed ({ex.GetType().Name}).");
+            return false;
+        }
     }
 
     private void CompleteMarketSearchHandoff()

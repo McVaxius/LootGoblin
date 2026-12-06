@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Party;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace LootGoblin.Services;
 
@@ -301,7 +302,7 @@ public class PartyService : IDisposable
            !_condition[ConditionFlag.BetweenAreas51] &&
            _partyList.Length <= 1;
 
-    public bool TryGetMissingTravelMembers(
+    public unsafe bool TryGetMissingTravelMembers(
         IReadOnlyCollection<TravelPartyMember> capturedRoster,
         out List<TravelPartyMember> missing,
         out string detail)
@@ -317,11 +318,23 @@ public class PartyService : IDisposable
         }
 
         var present = new HashSet<ulong>();
-        for (var i = 0; i < _partyList.Length; i++)
+        if (InfoProxyCrossRealm.IsCrossRealmParty())
         {
-            var member = _partyList[i];
-            if (member?.ContentId is > 0)
-                present.Add(member.ContentId);
+            var count = InfoProxyCrossRealm.GetPartyMemberCount();
+            for (uint i = 0; i < count; i++)
+            {
+                var member = InfoProxyCrossRealm.GetGroupMember(i);
+                if (member != null && member->ContentId != 0)
+                    present.Add(member->ContentId);
+            }
+        }
+        else
+        {
+            foreach (var member in _partyList)
+            {
+                if (member.ContentId != 0)
+                    present.Add(member.ContentId);
+            }
         }
 
         foreach (var member in capturedRoster)
