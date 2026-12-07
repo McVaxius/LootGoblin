@@ -462,7 +462,8 @@ public sealed class RetainerMapRetrievalService : IDisposable
 
         if (GameHelpers.IsAddonVisible("SelectString") && !inventoryOpened)
         {
-            var index = FindSelectStringIndex("Entrust", "withdraw", "Withdraw");
+            // CN Addon 2378 has a different label from the gil action in row 2379.
+            var index = FindSelectStringIndex("Entrust", "withdraw", "Withdraw", "道具管理　[现使用栏位：");
             if (index < 0)
                 index = 0;
 
@@ -1093,9 +1094,12 @@ public sealed class RetainerMapRetrievalService : IDisposable
         if (player == null)
             return false;
 
+        var bellName = Plugin.DataManager.GetExcelSheet<EObjName>().TryGetRow(2000072, out var name)
+            ? name.Singular.ExtractText() : string.Empty;
         bell = Plugin.ObjectTable
             .Where(obj => obj != null && obj.ObjectKind == ObjectKind.EventObj)
-            .Where(obj => obj.Name.TextValue.Contains("Summoning Bell", StringComparison.OrdinalIgnoreCase))
+            .Where(obj => (bellName.Length > 0 && obj.Name.TextValue.Equals(bellName, StringComparison.OrdinalIgnoreCase))
+                || obj.Name.TextValue.Contains("Summoning Bell", StringComparison.OrdinalIgnoreCase))
             .OrderBy(obj => Vector3.Distance(player.Position, obj.Position))
             .FirstOrDefault()!;
 

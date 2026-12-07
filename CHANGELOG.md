@@ -1,3 +1,7 @@
+2026-12-07 - 1.1.1.23 - CN retainer map retrieval
+
+- **Fixed CN retainer map retrieval.** Loot Goblin locates the localized Summoning Bell and recognizes the retainer item inventory option.
+
 2026-12-06 - 1.1.1.22 - Party restoration after World Visit
 
 - **Fixed party restoration after map shopping.** Loot Goblin uses native same-world and cross-world invites after returning from a World Visit.
