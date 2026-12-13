@@ -277,6 +277,17 @@ public class RotationPluginIPC : IDisposable
 
     private sealed class BossModPresetIpc(RotationPluginIPC owner, IDalamudPluginInterface pluginInterface) : IBossModPresetIpc
     {
+        public bool UsesPublishedBmrPresets => owner._bossModInternalName == "BossModReborn";
+
+        public bool IsGmcSuiteReady
+        {
+            get
+            {
+                var ready = pluginInterface.GetIpcSubscriber<bool>("BMRVariantLoader.Suite.IsReady.v1");
+                return owner.CanUseBossModPresetIpc(out _) && ready.HasFunction && ready.InvokeFunc();
+            }
+        }
+
         public bool IsRotationModuleAvailable(string moduleName)
         {
             try

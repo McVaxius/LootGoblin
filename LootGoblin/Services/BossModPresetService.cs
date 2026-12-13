@@ -7,6 +7,8 @@ namespace LootGoblin.Services;
 
 internal interface IBossModPresetIpc
 {
+    bool UsesPublishedBmrPresets => false;
+    bool IsGmcSuiteReady => false;
     bool IsRotationModuleAvailable(string moduleName);
     string? GetPreset(string name);
     bool CreatePreset(string json);
@@ -16,7 +18,7 @@ internal interface IBossModPresetIpc
     void SetAiPreset(string name);
 }
 
-/// <summary>Installs FrenRider's packaged presets for BossMod combat or external-rotation movement.</summary>
+/// <summary>Selects FrenRider presets for BossMod combat or external-rotation movement.</summary>
 internal sealed class BossModPresetService(string directory, IBossModPresetIpc ipc)
 {
     internal static readonly string[] PackagedNames =
@@ -54,6 +56,14 @@ internal sealed class BossModPresetService(string directory, IBossModPresetIpc i
         }
         try
         {
+            if (ipc.UsesPublishedBmrPresets)
+            {
+                installed = ipc.IsGmcSuiteReady;
+                detail = installed ? "Using GMC's BossMod Reborn presets."
+                    : "God Mod Companion must finish loading its presets for this BossMod Reborn version.";
+                return installed;
+            }
+
             // Read all six files before replacing any definitions. An incomplete bundle must not delete presets.
             var presets = new List<(string Name, string Json)>();
             foreach (var name in PackagedNames)
@@ -150,8 +160,8 @@ internal sealed class BossModPresetService(string directory, IBossModPresetIpc i
                     return false;
                 }
             }
-            if (!actual.RootElement.TryGetProperty("Modules", out var actualModules)
-                || !JsonElement.DeepEquals(actualModules, expected.RootElement.GetProperty("Modules")))
+            if (!ipc.UsesPublishedBmrPresets && (!actual.RootElement.TryGetProperty("Modules", out var actualModules)
+                || !JsonElement.DeepEquals(actualModules, expected.RootElement.GetProperty("Modules"))))
             {
                 detail = $"BossMod preset '{name}' did not retain its exact modules and strategies.";
                 return false;
@@ -163,7 +173,7 @@ internal sealed class BossModPresetService(string directory, IBossModPresetIpc i
                 detail = $"BossMod AI preset '{name}' could not be confirmed.";
                 return false;
             }
-            if ((ipc.GetActivePreset() != name && !ipc.SetActivePreset(name))
+            if (((ipc.UsesPublishedBmrPresets || ipc.GetActivePreset() != name) && !ipc.SetActivePreset(name))
                 || ipc.GetActivePreset() != name)
             {
                 detail = $"BossMod active preset '{name}' could not be confirmed.";

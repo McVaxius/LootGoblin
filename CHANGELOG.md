@@ -1,3 +1,7 @@
+2026-12-13 - 1.1.1.25 - BossMod Reborn combat startup
+
+- **Fixed BossMod Reborn combat startup.** Loot Goblin uses God Mod Companion's published combat and movement presets and resumes the selected preset when map combat starts.
+
 2026-12-07 - 1.1.1.23 - CN retainer map retrieval
 
 - **Fixed CN retainer map retrieval.** Loot Goblin locates the localized Summoning Bell and recognizes the retainer item inventory option.

@@ -9,6 +9,25 @@ public sealed class BossModPresetServiceTests
 {
     private static readonly string PresetDirectory = Path.Combine(AppContext.BaseDirectory, "data", "bm");
 
+    [Fact]
+    public void BmrUsesGmcPresetAndReactivatesItWithoutOverwriting()
+    {
+        const string name = "passive - ranged";
+        var published = File.ReadAllText(Path.Combine(PresetDirectory, name + ".json"))
+            .Replace("BossMod.Autorotation.MiscAI.StayWithinLeylines", "BMRVariantModulePack.Autorotation.StayWithinLeylines");
+        var ipc = new FakeIpc { UsesPublishedBmrPresets = true, Active = name, Ai = name };
+        ipc.Presets[name] = published;
+        var service = new BossModPresetService(PresetDirectory, ipc);
+
+        Assert.False(service.PreparePassive(25, out var detail));
+        Assert.Empty(ipc.Calls);
+
+        ipc.IsGmcSuiteReady = true;
+        Assert.True(service.PreparePassive(25, out detail), detail);
+        Assert.Equal(new[] { "Active " + name }, ipc.Calls);
+        Assert.Equal(published, ipc.Presets[name]);
+    }
+
     [Theory]
     [InlineData(6u)]
     [InlineData(24u)]
@@ -242,6 +261,9 @@ public sealed class BossModPresetServiceTests
         internal string? MissingRotation;
         internal string? DroppedRotation;
         internal bool ChangedStrategy;
+
+        public bool UsesPublishedBmrPresets { get; init; }
+        public bool IsGmcSuiteReady { get; set; }
 
         public bool IsRotationModuleAvailable(string moduleName) => moduleName != MissingRotation;
 
