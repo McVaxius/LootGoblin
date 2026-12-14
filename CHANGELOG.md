@@ -1,3 +1,7 @@
+2026-12-14 - 1.1.1.26 - Localized retainer menus
+
+- **Fixed retainer map retrieval on translated clients.** Loot Goblin reads the item inventory label from the game, including on global clients using a Traditional Chinese text patch.
+
 2026-12-13 - 1.1.1.25 - BossMod Reborn combat startup
 
 - **Fixed BossMod Reborn combat startup.** Loot Goblin uses God Mod Companion's published combat and movement presets and resumes the selected preset when map combat starts.

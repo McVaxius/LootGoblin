@@ -462,8 +462,11 @@ public sealed class RetainerMapRetrievalService : IDisposable
 
         if (GameHelpers.IsAddonVisible("SelectString") && !inventoryOpened)
         {
-            // CN Addon 2378 has a different label from the gil action in row 2379.
-            var index = FindSelectStringIndex("Entrust", "withdraw", "Withdraw", "道具管理　[现使用栏位：");
+            // Addon 2378 is the item menu; Addon 2379 is the adjacent gil menu.
+            var text = Plugin.DataManager.GetExcelSheet<Addon>().GetRowOrDefault(2378)?.Text.ToMacroString() ?? string.Empty;
+            var countParameter = text.IndexOf('<');
+            var itemMenuPrefix = countParameter >= 0 ? text[..countParameter].TrimEnd() : text;
+            var index = FindSelectStringIndex(itemMenuPrefix, "Entrust or withdraw items.", "道具管理　[现使用栏位：");
             if (index < 0)
                 index = 0;
 
