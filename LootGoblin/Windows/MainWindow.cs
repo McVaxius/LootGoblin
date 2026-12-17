@@ -274,6 +274,40 @@ public class MainWindow : Window, IDisposable
         }
         if (ImGui.IsItemHovered())
             UiGui.SetTooltip("Support development on Ko-fi");
+
+        NextGroup(UiGui.ButtonWidth("Guide", MaterialIcon.Info));
+        DrawFirstMapGuide();
+    }
+
+    private static void DrawFirstMapGuide()
+    {
+        var title = UiText.T("Loot Goblin · First map run") + "###LootGoblinFirstMapGuide";
+        if (UiGui.Button("Guide", new Vector2(0, Scale(32)), MaterialIcon.Info))
+            ImGui.OpenPopup(title);
+        if (!ImGui.IsPopupOpen(title))
+            return;
+
+        var available = ImGui.GetMainViewport().WorkSize;
+        ImGui.SetNextWindowSize(new Vector2(MathF.Min(Scale(610), available.X * .9f),
+            MathF.Min(Scale(520), available.Y * .9f)), ImGuiCond.Appearing);
+        var open = true;
+        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.NoSavedSettings))
+            return;
+
+        try
+        {
+            MaterialText.TextColored(MaterialTheme.Current.Colors.Primary, UiText.T("Map opener · Loot Goblin"));
+            UiGui.TextWrapped("Log into the character holding the maps. Open /lg.");
+            UiGui.TextWrapped("In Map Queue, enable the map type and set the run count.");
+            UiGui.TextWrapped("In Party, consider Wait for Party. For portals, review Dungeon/Loot. Then press Start.");
+            ImGui.Separator();
+            MaterialText.TextColored(MaterialTheme.Current.Colors.Primary, UiText.T("Other party members · FrenRider"));
+            UiGui.TextWrapped("Join the opener's party, enable FrenRider, and select the opener as your Fren.");
+            UiGui.TextWrapped("Consider Teleport to fren for zone changes. Turn on Fly You Fools to use your own mount, or leave it off to ride pillion.");
+            UiGui.TextWrapped("For eight characters without an eight-seater, have a second driver follow the opener on a four-seater. Set that driver as the Fren for the three passengers riding with them.");
+            UiGui.TextWrapped("Enter the portal for the same map when it appears.");
+        }
+        finally { ImGui.EndPopup(); }
     }
 
     private void DrawCompactWarnings()

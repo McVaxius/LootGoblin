@@ -1,3 +1,7 @@
+2026-12-17 - 1.1.1.27 - First map run guide
+
+- **Added a first map run guide.** Open **Guide** from the main window for map queue and party settings on the opener, and FrenRider travel settings on the other characters.
+
 2026-12-14 - 1.1.1.26 - Localized retainer menus
 
 - **Fixed retainer map retrieval on translated clients.** Loot Goblin reads the item inventory label from the game, including on global clients using a Traditional Chinese text patch.
