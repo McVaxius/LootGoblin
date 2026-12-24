@@ -1,3 +1,7 @@
+2026-12-24 - 1.1.1.28 - Guide window
+
+- **Fixed the Guide dimming the game and blocking the main window.** The guide opens in its own window so you can keep using the plugin while reading.
+
 2026-12-17 - 1.1.1.27 - First map run guide
 
 - **Added a first map run guide.** Open **Guide** from the main window for map queue and party settings on the opener, and FrenRider travel settings on the other characters.

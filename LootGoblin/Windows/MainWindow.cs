@@ -42,6 +42,8 @@ public class MainWindow : Window, IDisposable
 	private static readonly Vector4 ColorOrange = new(1f, 0.6f, 0f, 1f);
 
     private readonly Plugin plugin;
+    private bool firstRunGuideOpen;
+    internal bool IsGuideOpen => firstRunGuideOpen;
     private static readonly string MainTitle = $"Loot Goblin {typeof(MainWindow).Assembly.GetName().Version}";
     private Dictionary<uint, int> cachedMaps = new();
     private Dictionary<uint, MapSourceCount> cachedMapSources = new();
@@ -279,23 +281,31 @@ public class MainWindow : Window, IDisposable
         DrawFirstMapGuide();
     }
 
-    private static void DrawFirstMapGuide()
+    public override void OnClose() => firstRunGuideOpen = false;
+
+    private void DrawFirstMapGuide()
     {
         var title = UiText.T("Loot Goblin · First map run") + "###LootGoblinFirstMapGuide";
         if (UiGui.Button("Guide", new Vector2(0, Scale(32)), MaterialIcon.Info))
-            ImGui.OpenPopup(title);
-        if (!ImGui.IsPopupOpen(title))
+        {
+            firstRunGuideOpen = true;
+            ImGui.SetNextWindowFocus();
+        }
+        if (!firstRunGuideOpen)
             return;
 
         var available = ImGui.GetMainViewport().WorkSize;
         ImGui.SetNextWindowSize(new Vector2(MathF.Min(Scale(610), available.X * .9f),
             MathF.Min(Scale(520), available.Y * .9f)), ImGuiCond.Appearing);
-        var open = true;
-        if (!ImGui.BeginPopupModal(title, ref open, ImGuiWindowFlags.NoSavedSettings))
-            return;
-
+        ImGui.SetNextWindowBgAlpha(1f);
+        var drawContent = ImGui.Begin(title, ref firstRunGuideOpen, ImGuiWindowFlags.NoSavedSettings);
         try
         {
+            if (ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) && ImGui.IsKeyPressed(ImGuiKey.Escape))
+                firstRunGuideOpen = false;
+            if (!drawContent)
+                return;
+
             MaterialText.TextColored(MaterialTheme.Current.Colors.Primary, UiText.T("Map opener · Loot Goblin"));
             UiGui.TextWrapped("Log into the character holding the maps. Open /lg.");
             UiGui.TextWrapped("In Map Queue, enable the map type and set the run count.");
@@ -307,7 +317,7 @@ public class MainWindow : Window, IDisposable
             UiGui.TextWrapped("For eight characters without an eight-seater, have a second driver follow the opener on a four-seater. Set that driver as the Fren for the three passengers riding with them.");
             UiGui.TextWrapped("Enter the portal for the same map when it appears.");
         }
-        finally { ImGui.EndPopup(); }
+        finally { ImGui.End(); }
     }
 
     private void DrawCompactWarnings()
