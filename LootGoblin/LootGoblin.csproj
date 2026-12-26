@@ -2,9 +2,9 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Version>1.1.1.28</Version>
-    <FileVersion>1.1.1.28</FileVersion>
-    <AssemblyVersion>1.1.1.28</AssemblyVersion>
+    <Version>1.1.1.29</Version>
+    <FileVersion>1.1.1.29</FileVersion>
+    <AssemblyVersion>1.1.1.29</AssemblyVersion>
     <PackageProjectUrl>https://github.com/McVaxius/LootGoblin</PackageProjectUrl>
     <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="ECommons" Version="3.2.0.17" />
+    <PackageReference Include="ECommons" Version="3.2.1.15" />
     <PackageReference Include="PInvoke.User32" Version="0.7.78" />
     <Reference Include="TerraFX.Interop.Windows">
       <HintPath>$(DalamudLibPath)/TerraFX.Interop.Windows.dll</HintPath>

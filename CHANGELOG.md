@@ -1,3 +1,7 @@
+2026-12-25 - 1.1.1.29 - Dependency update
+
+- **Updated ECommons to 3.2.1.15.** The bundled dependency uses the current ClientStructs placeholder signature.
+
 2026-12-24 - 1.1.1.28 - Guide window
 
 - **Fixed the Guide dimming the game and blocking the main window.** The guide opens in its own window so you can keep using the plugin while reading.
