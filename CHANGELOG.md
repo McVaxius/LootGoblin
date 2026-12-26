@@ -1,6 +1,6 @@
 Unreleased
 
-- Support the God Mod Companion Backend for combat and preset handoff.
+- Support the combat backend bundled in God Mod Companion for combat and preset handoff.
 
 2026-12-25 - 1.1.1.29 - Dependency update
 

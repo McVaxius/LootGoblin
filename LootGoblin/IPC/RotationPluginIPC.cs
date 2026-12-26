@@ -90,7 +90,18 @@ public class RotationPluginIPC : IDisposable
     public int VbmForbiddenZonesCount { get; private set; }
     public int GodModForbiddenZonesCount { get; private set; }
     public bool IsBossModRebornAvailable => IsRotationPluginAvailable("BossModReborn")
-        || _pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "GmcBossMod");
+        || _pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "GmcBossMod")
+        || GetBundledBossMod() != null;
+
+    private object? GetBundledBossMod()
+    {
+        try
+        {
+            var call = _pluginInterface.GetIpcSubscriber<object?>("BMRVariantLoader.Suite.GetBundledBackend.v1");
+            return call.HasFunction ? call.InvokeFunc() : null;
+        }
+        catch { return null; }
+    }
     public bool IsGodModAvailable => IsRotationPluginAvailable("GodMod");
     public bool IsVbmAvailable => IsRotationPluginAvailable("vbm");
     internal bool HasPinnedBossModHost => _bossModInstance != null;
@@ -234,17 +245,19 @@ public class RotationPluginIPC : IDisposable
                     || string.Equals(plugin.InternalName, "GodMod", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(plugin.InternalName, "BossMod", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(plugin.InternalName, "vbm", StringComparison.OrdinalIgnoreCase))).ToArray();
-            if (loaded.Length != 1 || (!string.Equals(loaded[0].InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase)
+            var bundled = loaded.Length == 0 ? GetBundledBossMod() : null;
+            if (bundled == null && (loaded.Length != 1 || (!string.Equals(loaded[0].InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(loaded[0].InternalName, "GmcBossMod", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(loaded[0].InternalName, "GodMod", StringComparison.OrdinalIgnoreCase)))
+                && !string.Equals(loaded[0].InternalName, "GodMod", StringComparison.OrdinalIgnoreCase))))
             {
                 detail = loaded.Length > 1 ? "Multiple BossMod providers are loaded; their shared IPC is ambiguous."
                     : "A compatible BossModReborn or GodMod host is not loaded.";
                 return false;
             }
 
-            var name = string.Equals(loaded[0].InternalName, "GodMod", StringComparison.OrdinalIgnoreCase) ? "GodMod" : "BossModReborn";
-            var live = AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.GetName().Name == name)
+            var name = bundled == null && string.Equals(loaded[0].InternalName, "GodMod", StringComparison.OrdinalIgnoreCase) ? "GodMod" : "BossModReborn";
+            var assemblies = bundled == null ? AppDomain.CurrentDomain.GetAssemblies() : [bundled.GetType().Assembly];
+            var live = assemblies.Where(assembly => assembly.GetName().Name == name)
                 .Select(assembly => new
                 {
                     Assembly = assembly,
