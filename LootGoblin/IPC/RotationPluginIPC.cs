@@ -89,7 +89,8 @@ public class RotationPluginIPC : IDisposable
     public string BmrActiveModuleName { get; private set; } = string.Empty;
     public int VbmForbiddenZonesCount { get; private set; }
     public int GodModForbiddenZonesCount { get; private set; }
-    public bool IsBossModRebornAvailable => IsRotationPluginAvailable("BossModReborn");
+    public bool IsBossModRebornAvailable => IsRotationPluginAvailable("BossModReborn")
+        || _pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "GmcBossMod");
     public bool IsGodModAvailable => IsRotationPluginAvailable("GodMod");
     public bool IsVbmAvailable => IsRotationPluginAvailable("vbm");
     internal bool HasPinnedBossModHost => _bossModInstance != null;
@@ -229,10 +230,12 @@ public class RotationPluginIPC : IDisposable
         {
             var loaded = _pluginInterface.InstalledPlugins.Where(plugin => plugin.IsLoaded
                 && (string.Equals(plugin.InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(plugin.InternalName, "GmcBossMod", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(plugin.InternalName, "GodMod", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(plugin.InternalName, "BossMod", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(plugin.InternalName, "vbm", StringComparison.OrdinalIgnoreCase))).ToArray();
             if (loaded.Length != 1 || (!string.Equals(loaded[0].InternalName, "BossModReborn", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(loaded[0].InternalName, "GmcBossMod", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(loaded[0].InternalName, "GodMod", StringComparison.OrdinalIgnoreCase)))
             {
                 detail = loaded.Length > 1 ? "Multiple BossMod providers are loaded; their shared IPC is ambiguous."

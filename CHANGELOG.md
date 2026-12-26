@@ -1,3 +1,7 @@
+Unreleased
+
+- Support the God Mod Companion Backend for combat and preset handoff.
+
 2026-12-25 - 1.1.1.29 - Dependency update
 
 - **Updated ECommons to 3.2.1.15.** The bundled dependency uses the current ClientStructs placeholder signature.
