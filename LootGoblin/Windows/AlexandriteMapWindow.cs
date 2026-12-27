@@ -36,7 +36,6 @@ public class AlexandriteMapWindow : Window, IDisposable
         };
         Size = new Vector2(440, 440);
         SizeCondition = ImGuiCond.FirstUseEver;
-        Flags |= ImGuiWindowFlags.HorizontalScrollbar;
     }
 
     public void Dispose() { }
@@ -76,10 +75,7 @@ public class AlexandriteMapWindow : Window, IDisposable
         plugin.DrawWindowBackdrop(this);
         using var structuralBackgrounds = MaterialSkin.StructuralBackgroundStyle();
         UiGui.TitleWithButtons("Alexandrite Maps", UiText.T("Alexandrite Maps"), this, MaterialIcon.Crystal);
-        if (MaterialTheme.Current.IsLcars) MaterialLcars.Header(UiText.T("Alexandrite Maps"));
-        else if (LootGoblinPresentation.HasMaterial) MaterialSkin.Heading(UiText.T("Alexandrite Maps"));
         using var controls = MaterialControls.Push(LootGoblinPresentation.Controls(plugin.Configuration.UiCompact ? 30 : 36));
-        var valueColumn = LootGoblinPresentation.DetailColumn("Poetics: ", "Runs: ", "Runnable: ", "Status: ", "Maps in inventory: ", "Active map: ");
         var sm = plugin.StateManager;
         var isRunning = sm.State == BotState.AlexandriteFarming;
         var isBusy = sm.State != BotState.Idle && sm.State != BotState.Error && sm.State != BotState.Completed;
@@ -93,27 +89,42 @@ public class AlexandriteMapWindow : Window, IDisposable
             hasActiveMysteriousMap,
             poetics);
 
-        // Poetics display
         if (isLoggedIn)
         {
-            LootGoblinPresentation.DetailLabel("Poetics: ", valueColumn);
+            ImGui.BeginGroup();
+            DrawLabel("Poetics: ");
             var poeticsColor = poetics >= AlexandritePolicy.PoeticsPerMysteriousMap ? ColorGreen : ColorRed;
             UiGui.TextColored(poeticsColor, UiText.F($"{poetics}/2000"));
-            var note = UiText.F($"  ({AlexandritePolicy.PoeticsPerMysteriousMap} per map)");
-            if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + MaterialText.Measure(note).X
-                <= ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X) ImGui.SameLine();
-            UiGui.TextColored(ColorGrey, note);
+            ImGui.EndGroup();
+
+            SameLineFor("Maps in inventory: ");
+            ImGui.BeginGroup();
+            DrawLabel("Maps in inventory: ");
+            UiGui.TextColored(inventoryMapCount > 0 ? ColorGreen : ColorGrey, UiText.F($"{inventoryMapCount}"));
+            ImGui.EndGroup();
+
+            SameLineFor("Active map: ");
+            ImGui.BeginGroup();
+            DrawLabel("Active map: ");
+            UiGui.TextColored(hasActiveMysteriousMap ? ColorGreen : ColorGrey, hasActiveMysteriousMap ? "yes" : "no");
+            ImGui.EndGroup();
         }
         else
         {
             UiGui.TextColored(ColorGrey, "Log in to see Poetics.");
         }
 
-        // Run count
+        ImGui.Spacing();
+        ImGui.Separator();
+        var runEditorWidth = Math.Min(
+            Math.Max(100 * MaterialTheme.Metrics.Scale, UiGui.IntMinimum(int.MaxValue)),
+            ImGui.GetContentRegionAvail().X);
+        var runProgress = UiText.F($"{sm.AlexandriteRunsCompleted} done, {sm.AlexandriteRunsRemaining} remaining");
+        ImGui.BeginGroup();
+        DrawLabel("Runs: ");
         if (!isRunning)
         {
-            LootGoblinPresentation.DetailLabel("Runs: ", valueColumn);
-            ImGui.SetNextItemWidth(Math.Min(100 * MaterialTheme.Metrics.Scale, ImGui.GetContentRegionAvail().X));
+            ImGui.SetNextItemWidth(runEditorWidth);
             UiGui.InputInt("##runcount", ref runCount);
             runLimit = AlexandritePolicy.EvaluateRunLimit(
                 runCount,
@@ -124,12 +135,25 @@ public class AlexandriteMapWindow : Window, IDisposable
         }
         else
         {
-            LootGoblinPresentation.DetailLabel("Runs: ", valueColumn);
-            UiGui.TextColored(ColorCyan, UiText.F($"{sm.AlexandriteRunsCompleted} done, {sm.AlexandriteRunsRemaining} remaining"));
+            UiGui.TextColored(ColorCyan, runProgress);
         }
+        ImGui.EndGroup();
 
-        LootGoblinPresentation.DetailLabel("Runnable: ", valueColumn);
-        UiGui.TextColored(runLimit.CanStart ? ColorGreen : ColorRed, UiText.F($"{runLimit.MaxRunnableRuns}"));
+        var runnable = UiText.F($"{runLimit.MaxRunnableRuns}");
+        SameLineFor("Runnable: ", MaterialText.Measure(runnable).X);
+        ImGui.BeginGroup();
+        DrawLabel("Runnable: ");
+        UiGui.TextColored(runLimit.CanStart ? ColorGreen : ColorRed, runnable);
+        ImGui.EndGroup();
+
+        var status = isRunning || sm.State == BotState.Error ? sm.StateDetail : "Idle";
+        var statusColor = isRunning ? ColorCyan : sm.State == BotState.Error ? ColorRed : ColorGrey;
+        SameLineFor("Status: ", MaterialText.Measure(UiText.T(status)).X);
+        ImGui.BeginGroup();
+        DrawLabel("Status: ");
+        UiGui.TextColored(statusColor, status);
+        ImGui.EndGroup();
+
         if (isLoggedIn)
         {
             UiGui.TextColored(
@@ -173,34 +197,20 @@ public class AlexandriteMapWindow : Window, IDisposable
         }
 
         ImGui.Spacing();
-        // Status
-        LootGoblinPresentation.DetailLabel("Status: ", valueColumn);
-        if (isRunning)
-        {
-            UiGui.TextColored(ColorCyan, sm.StateDetail);
-        }
-        else if (sm.State == BotState.Error)
-        {
-            UiGui.TextColored(ColorRed, sm.StateDetail);
-        }
-        else
-        {
-            UiGui.TextColored(ColorGrey, "Idle");
-        }
-
-        // Mysterious Map count
-        if (isLoggedIn)
-        {
-            LootGoblinPresentation.DetailLabel("Maps in inventory: ", valueColumn);
-            UiGui.TextColored(inventoryMapCount > 0 ? ColorGreen : ColorGrey, UiText.F($"{inventoryMapCount}"));
-
-            LootGoblinPresentation.DetailLabel("Active map: ", valueColumn);
-            UiGui.TextColored(hasActiveMysteriousMap ? ColorGreen : ColorGrey, hasActiveMysteriousMap ? "yes" : "no");
-        }
-
-        ImGui.Spacing();
         LootGoblinPresentation.AccentRule();
         UiGui.TextWrapped("Buys Mysterious Maps from Auriana in Revenant's Toll (75 Poetics each), then runs each map automatically.");
+    }
+
+    private static void DrawLabel(string label)
+        => MaterialText.TextColored(MaterialTheme.Current.Colors.OnSurfaceVariant, UiText.T(label).TrimEnd(' ', ':', '：'));
+
+    private static void SameLineFor(string label, float valueWidth = 0)
+    {
+        var spacing = Math.Max(ImGui.GetStyle().ItemSpacing.X, 20 * MaterialTheme.Metrics.Scale);
+        var width = Math.Max(MaterialText.Measure(UiText.T(label)).X, valueWidth);
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        if (ImGui.GetItemRectMax().X + spacing + width <= right)
+            ImGui.SameLine(0, spacing);
     }
 
     private bool HasActiveMysteriousMap()

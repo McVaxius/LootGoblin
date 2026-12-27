@@ -45,56 +45,16 @@ internal static class LootGoblinPresentation
     internal static float[] QueueWidths(IEnumerable<string> mapNames)
     {
         var s = MaterialTheme.Metrics.Scale;
-        var padding = ImGui.GetStyle().CellPadding.X * 2 + 10 * s;
         var labels = new[] { "Map", "Enabled", "Run count", "Inventory", "Saddlebag", "Retainer", "Gather", "Buy", "Max gil" };
-        float[] defaults = [270, 76, 122, 86, 96, 86, 74, 72, 130];
+        float[] defaults = [210, 65, 120, 64, 68, 62, 50, 42, 120];
         using (UiText.Font(UiFontRole.BodyStrong))
             for (var index = 0; index < labels.Length; index++)
-                defaults[index] = MathF.Ceiling(Math.Max(defaults[index] * s, MaterialText.Measure(UiText.T(labels[index])).X + padding));
+                defaults[index] = MathF.Ceiling(Math.Max(defaults[index] * s, MaterialText.Measure(UiText.T(labels[index])).X + 8 * s));
         using (UiText.Font(UiFontRole.BodyStrong))
-            defaults[0] = Math.Max(defaults[0], MathF.Ceiling(mapNames.Select(name => MaterialText.Measure(name).X + padding).DefaultIfEmpty(0).Max()));
-        defaults[2] = Math.Max(defaults[2], UiGui.IntMinimum(99999) + UiGui.ButtonWidth("Max") + ImGui.GetStyle().ItemSpacing.X + padding);
-        defaults[8] = Math.Max(defaults[8], UiGui.IntMinimum(int.MaxValue) + UiGui.ButtonWidth("Use") + ImGui.GetStyle().ItemSpacing.X + padding);
+            defaults[0] = Math.Max(defaults[0], MathF.Ceiling(mapNames.Select(name => MaterialText.Measure(name).X + 5 * s).DefaultIfEmpty(0).Max()));
+        defaults[2] = Math.Max(defaults[2], UiGui.IntMinimum(99999) + UiGui.ButtonWidth("Max") + ImGui.GetStyle().ItemSpacing.X);
+        defaults[8] = Math.Max(defaults[8], Math.Max(90 * s, UiGui.IntMinimum(int.MaxValue)) + UiGui.ButtonWidth("Use") + ImGui.GetStyle().ItemSpacing.X);
         return defaults;
-    }
-    internal static float SummaryWidth(string label, string value, bool compact)
-    {
-        float labelWidth, valueWidth;
-        using (UiText.Font(UiFontRole.Body)) labelWidth = MaterialText.Measure(UiText.T(label)).X;
-        using (UiText.Font(UiFontRole.BodyStrong)) valueWidth = MaterialText.Measure(UiText.T(value)).X;
-        return MathF.Ceiling((compact ? labelWidth + valueWidth + 12 * MaterialTheme.Metrics.Scale : Math.Max(labelWidth, valueWidth))
-            + 56 * MaterialTheme.Metrics.Scale + ImGui.GetStyle().CellPadding.X * 2);
-    }
-    internal static void Summary(string label, string value, MaterialIcon icon, bool compact)
-    {
-        var s = MaterialTheme.Metrics.Scale;
-        var material = HasMaterial;
-        var origin = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
-        var padding = ImGui.GetStyle().CellPadding * .5f;
-        var draw = ImGui.GetWindowDrawList();
-        var splitter = material ? ImGui.ImDrawListSplitter() : default;
-        try
-        {
-        if (material) { splitter.Split(draw, 2); splitter.SetCurrentChannel(draw, 1); }
-        ImGui.BeginGroup();
-        MaterialIcons.Draw(icon, ImGui.GetCursorScreenPos(), 32 * s, MaterialTheme.Current.Colors.Secondary);
-        ImGui.Dummy(new Vector2(36, 32) * s); ImGui.SameLine();
-        ImGui.BeginGroup();
-        using (UiText.Font(UiFontRole.Body)) UiGui.TextUnformatted(label);
-        if (compact) ImGui.SameLine();
-        using (UiText.Font(UiFontRole.BodyStrong)) UiGui.TextUnformatted(value);
-        ImGui.EndGroup();
-        ImGui.EndGroup();
-        if (material)
-        {
-            var bottom = ImGui.GetItemRectMax().Y;
-            splitter.SetCurrentChannel(draw, 0);
-            MaterialSkin.PanelFrame(origin - padding, new Vector2(origin.X + width + padding.X, bottom + padding.Y));
-            splitter.SetCurrentChannel(draw, 1);
-        }
-        }
-        finally { if (material) { splitter.Merge(draw); splitter.Destroy(); } }
     }
     internal static MaterialTheme Theme(uint accent) => Theme(accent, new MaterialColorSettings());
 

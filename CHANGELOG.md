@@ -1,5 +1,7 @@
-Unreleased
+## 2026-12-26 - Compact map and farming windows (1.1.1.30)
 
+- **Updated the map workspace.** Refresh sits beside the queue heading. Wide layouts show the map list and run details together, with prices and Use price actions on the same row.
+- **Updated Alexandrite farming.** Current resources and run status share the top of the window. Controls wrap at narrow widths.
 - Support the combat backend bundled in God Mod Companion for combat and preset handoff.
 
 2026-12-25 - 1.1.1.29 - Dependency update

@@ -43,6 +43,7 @@ public class MainWindow : Window, IDisposable
 
     private readonly Plugin plugin;
     private bool firstRunGuideOpen;
+    private bool firstRunGuideRequested;
     internal bool IsGuideOpen => firstRunGuideOpen;
     private static readonly string MainTitle = $"Loot Goblin {typeof(MainWindow).Assembly.GetName().Version}";
     private Dictionary<uint, int> cachedMaps = new();
@@ -141,28 +142,13 @@ public class MainWindow : Window, IDisposable
         plugin.DrawWindowBackdrop(this);
         using var structuralBackgrounds = MaterialSkin.StructuralBackgroundStyle();
         using var controls = MaterialControls.Push(LootGoblinPresentation.Controls(plugin.Configuration.UiCompact ? 32 : 40));
-        DrawHeaderSection();
-        ImGui.Separator();
-        DrawBotControlSection();
+        windowRootId = ImGui.GetID("");
+        DrawRunHeader();
         if (MaterialTheme.Current.IsLcars) plugin.DrawLcarsQuickPreferences();
-        DrawSummaryStrip();
+        ImGui.Separator();
         Panel("##MapQueuePanel", DrawMapInventorySection);
-        if (!MaterialTheme.Current.IsLcars && ImGui.GetContentRegionAvail().X >= 800 * MaterialTheme.Metrics.Scale && ImGui.BeginTable("##LootGoblinRunParty", 2, ImGuiTableFlags.SizingStretchSame))
-        {
-            ImGui.TableNextColumn();
-            Panel("##CurrentRunPanel", DrawCurrentRunSection);
-            ImGui.TableNextColumn();
-            Panel("##PartyPanel", () => { DrawPartySection(); DrawDependencySection(); });
-            ImGui.EndTable();
-        }
-        else
-        {
-            Panel("##CurrentRunPanel", DrawCurrentRunSection);
-            Panel("##PartyPanel", () => { DrawPartySection(); DrawDependencySection(); });
-        }
-        Panel("##NavigationPanel", DrawNavigationSection);
-        Panel("##CommandsPanel", DrawCommandsSection);
-        DrawStatusSection();
+        DrawDetails();
+        DrawFirstMapGuide();
 
         if (DiagnosticsVisible)
         {
@@ -221,73 +207,101 @@ public class MainWindow : Window, IDisposable
         ImGui.Dummy(new Vector2(0, Scale(plugin.Configuration.UiCompact ? 8 : 12)));
     }
 
-    private void DrawSummaryStrip()
+    private enum DetailPage { Party, Dependencies, Navigation, Commands, Status }
+
+    private DetailPage detailPage;
+
+    private void DrawDetails()
     {
-        var compact = plugin.Configuration.UiCompact;
-        string[] labels = ["Bot State", "Party", "Food"];
-        string[] values = [plugin.StateManager.State.ToString(),
-            Plugin.PartyList.Length > 0 ? UiText.F("{0} members", Plugin.PartyList.Length) : UiText.T("Solo"),
-            string.IsNullOrWhiteSpace(plugin.FoodService.FoodStatus) ? "Idle" : plugin.FoodService.FoodStatus];
-        MaterialIcon[] icons = [MaterialIcon.Pulse, MaterialIcon.Group, MaterialIcon.Utensils];
-        var available = ImGui.GetContentRegionAvail().X;
-        var cellPadding = ImGui.GetStyle().CellPadding.X * 2;
-        var fittedWidth = Math.Max(0, (available - labels.Length * cellPadding - 2) / labels.Length);
-        var widths = labels.Select((label, index) => Math.Max(fittedWidth, LootGoblinPresentation.SummaryWidth(label, values[index], compact) - cellPadding)).ToArray();
-        var height = Scale(compact ? 52 : 76) + (widths.Sum() + labels.Length * cellPadding > available ? ImGui.GetStyle().ScrollbarSize : 0);
-        if (!ImGui.BeginTable("##LootGoblinSummary", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollX,
-            new Vector2(0, height))) return;
-        for (var column = 0; column < labels.Length; column++)
-            ImGui.TableSetupColumn(labels[column], ImGuiTableColumnFlags.WidthFixed, widths[column]);
-        for (var column = 0; column < labels.Length; column++)
+        var pages = new[] { "Party Status", "Dependencies", "Navigation", "Commands", "Status" };
+        using var controls = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var width = ImGui.GetContentRegionAvail().X;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var equalWidth = (width - gap * (pages.Length - 1)) / pages.Length;
+        var distribute = pages.All(label => UiGui.ButtonWidth(label) <= equalWidth);
+        for (var index = 0; index < pages.Length; index++)
         {
-            ImGui.TableNextColumn();
-            LootGoblinPresentation.Summary(labels[column], values[column], icons[column], compact);
+            var label = pages[index];
+            var buttonWidth = distribute ? MathF.Floor(equalWidth) : UiGui.ButtonWidth(label);
+            if (index > 0)
+                NextGroup(buttonWidth);
+            using var style = new MaterialStyleScope();
+            if ((int)detailPage == index)
+                style.Color(ImGuiCol.Button, MaterialTheme.Current.Colors.PrimaryContainer);
+            if (UiGui.Button(label, new Vector2(buttonWidth, 0)))
+                detailPage = (DetailPage)index;
         }
-        ImGui.EndTable();
         ImGui.Separator();
+
+        switch (detailPage)
+        {
+            case DetailPage.Party: DrawPartySection(); break;
+            case DetailPage.Dependencies: DrawDependencySection(); break;
+            case DetailPage.Navigation: DrawNavigationSection(); break;
+            case DetailPage.Commands: DrawCommandsSection(); break;
+            case DetailPage.Status: DrawStatusSection(); break;
+        }
     }
 
-    private void DrawHeaderSection()
+    private void DrawRunHeader()
     {
-        windowRootId = ImGui.GetID("");
-        if (MaterialTheme.Current.IsLcars) MaterialLcars.Header("Loot Goblin");
-        var compact = plugin.Configuration.UiCompact;
-        if (!MaterialTheme.Current.IsLcars)
-        {
-        var icon = plugin.OriginalIcon;
-        var imageMin = ImGui.GetCursorScreenPos();
-        MaterialCanvas.DrawImage(ImGui.GetWindowDrawList(), icon.Handle, icon.Size,
-            imageMin, imageMin + new Vector2(Scale(compact ? 34 : 44)));
-        ImGui.Dummy(new Vector2(Scale(compact ? 38 : 48), Scale(compact ? 34 : 44)));
-        ImGui.SameLine();
+        var sm = plugin.StateManager;
         ImGui.BeginGroup();
-        using (UiText.Font(compact ? UiFontRole.PluginName : UiFontRole.Title)) MaterialText.Text("Loot Goblin");
-        UiGui.TextDisabled("Automate your treasure map adventures.");
-        ImGui.EndGroup();
-        }
-        NextGroup(UiGui.ButtonWidth("\u2661 Ko-fi \u2661", MaterialIcon.Heart, UiText.T("Support development on Ko-fi")));
-        if (UiGui.Button("\u2661 Ko-fi \u2661", new Vector2(0, Scale(compact ? 32 : 40)), MaterialIcon.Heart, UiText.T("Support development on Ko-fi")))
+        using (UiText.Font(UiFontRole.BodyStrong))
         {
-            System.Diagnostics.Process.Start(new ProcessStartInfo
+            var stateColor = sm.State == BotState.Error ? ColorRed : sm.State == BotState.Completed ? ColorGreen : ColorCyan;
+            var state = sm.IsPaused ? "[PAUSED]" : sm.State.ToString();
+            UiGui.TextColored(stateColor, state);
+            if (sm.SelectedMapItemId > 0)
             {
-                FileName = "https://ko-fi.com/mcvaxius",
-                UseShellExecute = true
-            });
+                var item = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRow(sm.SelectedMapItemId);
+                var mapName = item?.Name.ToString() ?? UiText.F("ID {0}", sm.SelectedMapItemId);
+                NextGroup(MaterialText.Measure(mapName).X);
+                MaterialText.TextWrapped(mapName);
+            }
         }
-        if (ImGui.IsItemHovered())
-            UiGui.SetTooltip("Support development on Ko-fi");
 
-        NextGroup(UiGui.ButtonWidth("Guide", MaterialIcon.Info));
-        DrawFirstMapGuide();
+        var zone = sm.CurrentLocation?.ZoneName;
+        var detail = string.Equals(sm.StateDetail, sm.State.ToString(), StringComparison.Ordinal) ? null : sm.StateDetail;
+        var location = string.Join("  ·  ", new[] { zone, UiText.T(detail ?? string.Empty) }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        if (location.Length > 0)
+            UiGui.TextDisabled(location);
+        ImGui.EndGroup();
+
+        DrawBotControlSection();
+        DrawRunSummary();
     }
 
-    public override void OnClose() => firstRunGuideOpen = false;
+    private void DrawRunSummary()
+    {
+        if (Plugin.ClientState.IsLoggedIn)
+            plugin.PartyService.UpdatePartyStatus();
+        var party = plugin.PartyService.PartyMembers;
+        var partyStatus = party.Count > 1
+            ? UiText.F("{0}/{1} mounted", party.Count(member => member.IsMounted), party.Count)
+            : UiText.T("Solo");
+        var partyText = UiText.T("Party") + "  " + partyStatus;
+        var food = string.IsNullOrWhiteSpace(plugin.FoodService.FoodStatus) ? "Idle" : plugin.FoodService.FoodStatus;
+        var foodText = UiText.T("Food") + "  " + UiText.T(food);
+        MaterialText.Text(partyText);
+        NextGroup(MaterialText.Measure(foodText).X);
+        MaterialText.TextWrapped(foodText);
+        NextGroup(MaterialText.Measure(UiText.T("Ready")).X);
+        DrawCompactWarnings();
+    }
+
+    public override void OnClose()
+    {
+        firstRunGuideRequested = false;
+        firstRunGuideOpen = false;
+    }
 
     private void DrawFirstMapGuide()
     {
         var title = UiText.T("Loot Goblin · First map run") + "###LootGoblinFirstMapGuide";
-        if (UiGui.Button("Guide", new Vector2(0, Scale(32)), MaterialIcon.Info))
+        if (firstRunGuideRequested)
         {
+            firstRunGuideRequested = false;
             firstRunGuideOpen = true;
             ImGui.SetNextWindowFocus();
         }
@@ -336,16 +350,9 @@ public class MainWindow : Window, IDisposable
 
         if (warnings.Count == 0)
         {
-            var origin = ImGui.GetCursorScreenPos();
-            var draw = ImGui.GetWindowDrawList();
-            var diameter = Scale(plugin.Configuration.UiCompact ? 30 : 38);
-            draw.AddCircleFilled(origin + new Vector2(diameter * .5f), diameter * .5f, ImGui.GetColorU32(new Vector4(ColorGreen.X, ColorGreen.Y, ColorGreen.Z, .2f)), 32);
-            draw.AddCircleFilled(origin + new Vector2(diameter * .5f), diameter * .36f, ImGui.GetColorU32(ColorGreen), 32);
-            ImGui.Dummy(new Vector2(diameter, diameter)); ImGui.SameLine();
-            ImGui.BeginGroup();
-            using (UiText.Font(UiFontRole.Counter)) UiGui.TextColored(MaterialTheme.Current.Colors.OnSurface, "Ready");
-            UiGui.TextDisabled("Plugin loaded and ready.");
-            ImGui.EndGroup();
+            UiGui.TextColored(ColorGreen, "Ready");
+            if (ImGui.IsItemHovered())
+                UiGui.SetTooltip("Plugin loaded and ready.");
             return;
         }
 
@@ -354,9 +361,6 @@ public class MainWindow : Window, IDisposable
 
     private void DrawStatusSection()
     {
-        if (!UiGui.CollapsingHeader("Status"))
-            return;
-
         var enabled = plugin.Configuration.Enabled;
         var statusText = enabled ? "ENABLED" : "DISABLED";
         var statusColor = enabled ? ColorGreen : ColorRed;
@@ -440,6 +444,16 @@ public class MainWindow : Window, IDisposable
         }
 
         DrawBossModDangerStatusLine();
+        var sm = plugin.StateManager;
+        if (sm.RetryCount > 0)
+            UiGui.TextColored(ColorYellow, UiText.F($"Errors: {sm.RetryCount}"));
+
+        var retainer = plugin.RetainerMapRetrievalService;
+        if (retainer.IsRunning || !string.IsNullOrWhiteSpace(retainer.LastError))
+        {
+            var color = string.IsNullOrWhiteSpace(retainer.LastError) ? ColorCyan : ColorRed;
+            UiGui.TextColored(color, UiText.T("  Retainer: ") + UiText.T(retainer.StatusText));
+        }
     }
 
     private void DrawBossModDangerStatusLine()
@@ -474,7 +488,7 @@ public class MainWindow : Window, IDisposable
 
     private void DrawMapInventorySection()
     {
-        if (UiGui.CollapsingHeader("Map Queue", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.List))
+        if (DrawMapQueueHeader())
         {
             var autoStartNextMap = plugin.Configuration.AutoStartNextMap;
             if (UiGui.Checkbox("Auto Start next map", ref autoStartNextMap))
@@ -485,7 +499,7 @@ public class MainWindow : Window, IDisposable
             if (ImGui.IsItemHovered())
                 UiGui.SetTooltip("Automatically starts the next runnable selected map after completing one.");
 
-            ImGui.SameLine();
+            NextGroup(UiGui.CheckboxWidth("Show all map types##MapQueueShowAllKnownMapTypes"));
             var showAllKnownMapTypes = plugin.Configuration.ShowAllKnownMapTypes;
             if (UiGui.Checkbox("Show all map types##MapQueueShowAllKnownMapTypes", ref showAllKnownMapTypes))
             {
@@ -494,8 +508,6 @@ public class MainWindow : Window, IDisposable
             }
             if (ImGui.IsItemHovered())
                 UiGui.SetTooltip("Shows runnable map rows even when none are currently in inventory or loaded saddlebags.");
-
-            ImGui.Spacing();
 
             if (Plugin.ClientState.IsLoggedIn)
             {
@@ -512,8 +524,6 @@ public class MainWindow : Window, IDisposable
                 var hasGatherJob = plugin.SelectedGatherJobId != 0;
 
                 DrawMapAllowanceHeader(mapAllowanceStatus, hasGatherJob, plugin.Configuration.DebugMode);
-                ImGui.Spacing();
-
                 if (displayedMapSources.Count == 0)
                 {
                     var sourceText = plugin.Configuration.EnableSaddlebagMapRetrieval
@@ -525,33 +535,28 @@ public class MainWindow : Window, IDisposable
                 {
                     var itemSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
 
-                    // Show warning if multiple map types detected
-                    if (displayedMapSources.Count > 1)
-                    {
-                        UiGui.TextColored(ColorGrey, "  Multiple map types detected - use checkboxes to select which to run");
-                        ImGui.Spacing();
-                    }
-
                     // Sort entries lowest MinLevel first (matches StateManager selection order)
                     var sortedMaps = displayedMapSources
                         .OrderBy(kvp => LootGoblin.Models.TreasureMapData.KnownMaps.TryGetValue(kvp.Key, out var i) ? i.MinLevel : 999)
                         .ToList();
 
-                    UiGui.TextColored(ColorGrey, "  Checked maps run. Use max for unlimited runs or a number for finite runs.");
-                    ImGui.Spacing();
                     var mapRoot = ImGui.GetID("");
                     var rowHeight = Scale(plugin.Configuration.UiCompact ? 36 : 44);
                     using var queueRows = new MaterialStyleScope();
-                    queueRows.Style(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X, Scale(2)));
+                    queueRows.Style(ImGuiStyleVar.CellPadding, new Vector2(Scale(4), Scale(2)));
+                    queueRows.Style(ImGuiStyleVar.ItemSpacing, new Vector2(Scale(6), ImGui.GetStyle().ItemSpacing.Y));
                     using var tightRows = plugin.Configuration.UiCompact ? MaterialTable.PushTightRows() : default;
                     var columnWidths = LootGoblinPresentation.QueueWidths(sortedMaps.Select(entry =>
                         itemSheet?.GetRow(entry.Key).Name.ToString()
                         ?? (TreasureMapData.KnownMaps.TryGetValue(entry.Key, out var info) ? info.Name : UiText.F("Unknown Map (ID: {0})", entry.Key))));
+                    var availableTableWidth = ImGui.GetContentRegionAvail().X;
+                    var roomForMapName = availableTableWidth - columnWidths[1] - Scale(110);
+                    columnWidths[0] = Math.Min(columnWidths[0], Math.Max(Scale(104), roomForMapName));
                     if (ImGui.BeginTable("##LootGoblinMapQueue", 9, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersInnerH
                             | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit,
                             new Vector2(0, Scale(38) + Math.Min(Scale(320), sortedMaps.Count * rowHeight) + ImGui.GetStyle().ScrollbarSize)))
                     {
-                    ImGui.TableSetupScrollFreeze(0, 1);
+                    ImGui.TableSetupScrollFreeze(2, 1);
                     string[] columnLabels = ["Map", "Enabled", "Run count", "Inventory", "Saddlebag", "Retainer", "Gather", "Buy", "Max gil"];
                     for (var column = 0; column < columnLabels.Length; column++)
                     {
@@ -581,7 +586,7 @@ public class MainWindow : Window, IDisposable
                         var (mapTier, mapLevel) = ParseMapTierAndLevel(desc);
                         ImGui.TableNextRow(ImGuiTableRowFlags.None, plugin.Configuration.UiCompact ? 0 : rowHeight);
                         ImGui.TableNextColumn();
-                        using (UiText.Font(UiFontRole.BodyStrong)) MaterialText.Text(itemName);
+                        using (UiText.Font(UiFontRole.BodyStrong)) MaterialText.TextWrapped(itemName);
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
@@ -623,22 +628,11 @@ public class MainWindow : Window, IDisposable
                     }
                     finally { ImGui.PopID(); ImGui.EndTable(); }
                     }
+                    UiGui.TextColored(ColorGrey, "  Checked maps run. Use max for unlimited runs or a number for finite runs.");
                 }
 
-                ImGui.Spacing();
-                if (manualMapRefreshPending)
-                    ImGui.BeginDisabled();
-                if (UiGui.Button("Refresh Maps", new Vector2(0, 0), MaterialIcon.Refresh))
-                {
-                    StartManualMapRefresh();
-                }
-                if (manualMapRefreshPending)
-                    ImGui.EndDisabled();
                 if (!string.IsNullOrWhiteSpace(manualMapRefreshStatus))
-                {
-                    ImGui.SameLine();
                     UiGui.TextColored(ColorGrey, manualMapRefreshStatus);
-                }
                 
                 // Debug button to read decipher menu indices
                 if (plugin.Configuration.ShowDebugMapCompletion && cachedMaps.Count > 0)
@@ -661,9 +655,46 @@ public class MainWindow : Window, IDisposable
         }
     }
 
+    private bool DrawMapQueueHeader()
+    {
+        using var controls = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var root = ImGui.GetID("");
+        var refreshWidth = UiGui.ButtonWidth("Refresh Maps", MaterialIcon.Refresh);
+        var headingWidth = MaterialText.Measure(UiText.T("Map Queue")).X + Scale(80);
+        var fits = headingWidth + refreshWidth + 4 * ImGui.GetStyle().CellPadding.X <= ImGui.GetContentRegionAvail().X;
+        if (fits && ImGui.BeginTable("##MapQueueHeading", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.NoSavedSettings))
+        {
+            ImGui.TableSetupColumn("##Heading");
+            ImGui.TableSetupColumn("##Refresh", ImGuiTableColumnFlags.WidthFixed, refreshWidth);
+            ImGui.TableNextColumn();
+            ImGuiP.PushOverrideID(root);
+            var open = UiGui.CollapsingHeader("Map Queue", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.List);
+            ImGui.PopID();
+            ImGui.TableNextColumn();
+            ImGuiP.PushOverrideID(root);
+            DrawRefreshMaps(open);
+            ImGui.PopID();
+            ImGui.EndTable();
+            return open;
+        }
+
+        var expanded = UiGui.CollapsingHeader("Map Queue", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.List);
+        DrawRefreshMaps(expanded);
+        return expanded;
+    }
+
+    private void DrawRefreshMaps(bool open)
+    {
+        ImGui.BeginDisabled(!open || !Plugin.ClientState.IsLoggedIn || manualMapRefreshPending);
+        if (UiGui.Button("Refresh Maps", default, MaterialIcon.Refresh))
+            StartManualMapRefresh();
+        ImGui.EndDisabled();
+    }
+
     private static void DrawMapAllowanceHeader(MapAllowanceStatus status, bool hasGatherJob, bool showUnavailableReason)
     {
         var header = MapAllowanceHeaderPolicy.Evaluate(status, hasGatherJob, showUnavailableReason);
+        NextGroup(MaterialText.Measure(UiText.T(header.PrimaryText)).X + Scale(12));
         switch (header.Kind)
         {
             case MapAllowanceHeaderKind.Cooldown:
@@ -1388,358 +1419,299 @@ public class MainWindow : Window, IDisposable
 
     private void DrawBotControlSection()
     {
+        using var font = UiText.Font(UiFontRole.Action);
+        using var controls = MaterialControls.Push(MaterialControlContext.Toolbar);
+        var paused = plugin.StateManager.IsPaused;
+        var pauseLabel = paused ? "Resume" : "Pause";
+        var pauseIcon = paused ? MaterialIcon.Play : MaterialIcon.Pause;
+        var startWidth = UiGui.ButtonWidth("Start", MaterialIcon.Play);
+        var pauseWidth = UiGui.ButtonWidth(pauseLabel, pauseIcon);
+        var stopWidth = UiGui.ButtonWidth("Stop", MaterialIcon.Stop);
+        var moreWidth = UiGui.ButtonWidth("More", MaterialIcon.ChevronDown);
+        var actionWidth = startWidth + pauseWidth + stopWidth + moreWidth + 3 * ImGui.GetStyle().ItemSpacing.X;
+        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
+        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + actionWidth <= right)
         {
-            ImGui.BeginGroup(); DrawCompactWarnings(); ImGui.EndGroup();
-            using var font = UiText.Font(UiFontRole.Action);
-            var sm = plugin.StateManager;
-            var buttonWidth = Scale(110);
-            var buttonHeight = MaterialControlMetrics.Measure(MaterialTheme.Metrics, ImGui.GetTextLineHeight(), MaterialControlContext.Toolbar).Height;
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth("Start", MaterialIcon.Play)));
-
-            var canStart = CanStartFromUi;
-            if (!canStart)
-                ImGui.BeginDisabled();
-            ImGui.PushStyleColor(ImGuiCol.Button, MaterialTheme.Current.Colors.PrimaryContainer);
-            if (UiGui.Button("Start", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Play))
-                StartFromUi();
-            ImGui.PopStyleColor();
-            if (!canStart)
-                ImGui.EndDisabled();
-
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth(sm.IsPaused ? "Resume" : "Pause", sm.IsPaused ? MaterialIcon.Play : MaterialIcon.Pause)));
-
-            if (sm.IsPaused)
-            {
-                var canResume = CanPauseOrResumeFromUi;
-                if (!canResume)
-                    ImGui.BeginDisabled();
-                if (UiGui.Button("Resume", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Play))
-                    PauseOrResumeFromUi();
-                if (!canResume)
-                    ImGui.EndDisabled();
-            }
-            else
-            {
-                var canPause = CanPauseOrResumeFromUi;
-                if (!canPause)
-                    ImGui.BeginDisabled();
-                if (UiGui.Button("Pause", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Pause))
-                    PauseOrResumeFromUi();
-                if (!canPause)
-                    ImGui.EndDisabled();
-            }
-
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth("Stop", MaterialIcon.Stop)));
-
-            var canStop = CanStopFromUi;
-            if (!canStop)
-                ImGui.BeginDisabled();
-            if (UiGui.Button("Stop", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Stop))
-                StopFromUi();
-            if (!canStop)
-                ImGui.EndDisabled();
-
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth("Alexandrite", MaterialIcon.Crystal)));
-            if (UiGui.Button("Alexandrite", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Crystal))
-            {
-                plugin.AlexandriteMapWindow.IsOpen = !plugin.AlexandriteMapWindow.IsOpen;
-            }
-
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth("Settings", MaterialIcon.Settings)));
-            if (UiGui.Button("Settings", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Settings))
-            {
-                plugin.ToggleConfigUi();
-            }
-
-            NextGroup(Math.Max(buttonWidth, UiGui.ButtonWidth("Report Issue", MaterialIcon.Chat)));
-            if (UiGui.Button("Report Issue", new Vector2(buttonWidth, buttonHeight), MaterialIcon.Chat))
-            {
-                ReportIssue();
-            }
+            ImGui.SameLine();
+            ImGui.SetCursorScreenPos(new Vector2(right - actionWidth, ImGui.GetCursorScreenPos().Y));
         }
+
+        ImGui.BeginDisabled(!CanStartFromUi);
+        ImGui.PushStyleColor(ImGuiCol.Button, MaterialTheme.Current.Colors.PrimaryContainer);
+        if (UiGui.Button("Start", new Vector2(startWidth, 0), MaterialIcon.Play))
+            StartFromUi();
+        ImGui.PopStyleColor();
+        ImGui.EndDisabled();
+
+        NextGroup(pauseWidth);
+        ImGui.BeginDisabled(!CanPauseOrResumeFromUi);
+        if (UiGui.Button(pauseLabel, new Vector2(pauseWidth, 0), pauseIcon))
+            PauseOrResumeFromUi();
+        ImGui.EndDisabled();
+
+        NextGroup(stopWidth);
+        ImGui.BeginDisabled(!CanStopFromUi);
+        if (UiGui.Button("Stop", new Vector2(stopWidth, 0), MaterialIcon.Stop))
+            StopFromUi();
+        ImGui.EndDisabled();
+
+        NextGroup(moreWidth);
+        if (UiGui.Button("More", new Vector2(moreWidth, 0), MaterialIcon.ChevronDown))
+            ImGui.OpenPopup("##LootGoblinMore");
+        DrawMoreMenu();
     }
 
-    private void DrawCurrentRunSection()
+    private void DrawMoreMenu()
     {
-        if (UiGui.CollapsingHeader("Current Run", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.Target))
+        var width = Math.Max(Scale(230), new[] { "Alexandrite", "Settings", "Guide", "Report Issue" }
+            .Max(label => UiGui.ButtonWidth(label, MaterialIcon.Info)) + Scale(24));
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(float.MaxValue));
+        bool open;
+        using (MaterialSkin.BackdropStyle(popup: true))
+            open = ImGui.BeginPopup("##LootGoblinMore");
+        if (!open)
+            return;
+
+        MaterialSkin.Backdrop();
+        ImGuiP.PushOverrideID(windowRootId);
+        if (UiGui.Button("Alexandrite", new Vector2(-1, 0), MaterialIcon.Crystal))
         {
-            if (!Plugin.ClientState.IsLoggedIn)
-            {
-                UiGui.TextColored(ColorGrey, "  Log in to view current run.");
-                return;
-            }
-
-            var sm = plugin.StateManager;
-            var valueColumn = Math.Max(LootGoblinPresentation.DetailColumn("  State: ", "  Map: ", "  Retainer: ", "  Zone: "),
-                ImGui.GetCursorPosX() + Scale(plugin.Configuration.UiCompact ? 148 : 176));
-            ImGui.Dummy(new Vector2(0, Scale(plugin.Configuration.UiCompact ? 4 : 8)));
-            using var rows = new MaterialStyleScope();
-            rows.Style(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X,
-                Math.Max(ImGui.GetStyle().ItemSpacing.Y, Scale(plugin.Configuration.UiCompact ? 36 : 44) - ImGui.GetTextLineHeight())));
-            LootGoblinPresentation.DetailLabel("  Map: ", valueColumn);
-            if (sm.SelectedMapItemId > 0)
-            {
-                var item = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRow(sm.SelectedMapItemId);
-                var mapName = item?.Name.ToString() ?? UiText.F("ID {0}", sm.SelectedMapItemId);
-                UiGui.TextColored(ColorCyan, mapName);
-            }
-            else
-                UiGui.TextColored(ColorGrey, "(none)");
-            LootGoblinPresentation.DetailLabel("  Zone: ", valueColumn);
-            UiGui.TextColored(sm.CurrentLocation != null ? ColorCyan : ColorGrey, sm.CurrentLocation?.ZoneName ?? "(none)");
-            LootGoblinPresentation.DetailLabel("  State: ", valueColumn);
-            var stateColor = sm.State == BotState.Error ? ColorRed :
-                             sm.State == BotState.Idle ? ColorGrey :
-                             sm.State == BotState.Completed ? ColorGreen : ColorCyan;
-            UiGui.TextColored(stateColor, sm.State.ToString());
-
-            if (sm.IsPaused)
-            {
-                ImGui.SameLine();
-                UiGui.TextColored(ColorYellow, " [PAUSED]");
-            }
-
-            if (!string.IsNullOrEmpty(sm.StateDetail) && !string.Equals(sm.StateDetail, sm.State.ToString(), StringComparison.Ordinal))
-            {
-                UiGui.Text("  ");
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, sm.StateDetail);
-            }
-
-            if (sm.RetryCount > 0)
-            {
-                UiGui.Text("  ");
-                ImGui.SameLine();
-                UiGui.TextColored(ColorYellow, UiText.F($"Errors: {sm.RetryCount}"));
-            }
-
-            var retainer = plugin.RetainerMapRetrievalService;
-            if (retainer.IsRunning || !string.IsNullOrWhiteSpace(retainer.LastError))
-            {
-                LootGoblinPresentation.DetailLabel("  Retainer: ", valueColumn);
-                var color = string.IsNullOrWhiteSpace(retainer.LastError) ? ColorCyan : ColorRed;
-                UiGui.TextColored(color, retainer.StatusText);
-            }
+            plugin.AlexandriteMapWindow.IsOpen = !plugin.AlexandriteMapWindow.IsOpen;
+            ImGui.CloseCurrentPopup();
         }
+        if (UiGui.Button("Settings", new Vector2(-1, 0), MaterialIcon.Settings))
+        {
+            plugin.ToggleConfigUi();
+            ImGui.CloseCurrentPopup();
+        }
+        if (UiGui.Button("Guide", new Vector2(-1, 0), MaterialIcon.Info))
+        {
+            firstRunGuideRequested = true;
+            ImGui.CloseCurrentPopup();
+        }
+        if (UiGui.Button("Report Issue", new Vector2(-1, 0), MaterialIcon.Chat))
+        {
+            ReportIssue();
+            ImGui.CloseCurrentPopup();
+        }
+        if (UiGui.Button("\u2661 Ko-fi \u2661", new Vector2(-1, 0), MaterialIcon.Heart, "Ko-fi"))
+        {
+            Process.Start(new ProcessStartInfo { FileName = "https://ko-fi.com/mcvaxius", UseShellExecute = true });
+            ImGui.CloseCurrentPopup();
+        }
+        if (ImGui.IsItemHovered())
+            UiGui.SetTooltip("Support development on Ko-fi");
+        ImGui.PopID();
+        ImGui.EndPopup();
     }
 
     private void DrawNavigationSection()
     {
-        if (UiGui.CollapsingHeader("Navigation", icon: MaterialIcon.Send))
+        if (!Plugin.ClientState.IsLoggedIn)
         {
-            if (!Plugin.ClientState.IsLoggedIn)
-            {
-                UiGui.TextColored(ColorGrey, "  Log in to use navigation.");
-                return;
-            }
+            UiGui.TextColored(ColorGrey, "  Log in to use navigation.");
+            return;
+        }
 
-            var nav = plugin.NavigationService;
-            var vnav = plugin.VNavIPC;
+        var nav = plugin.NavigationService;
+        var vnav = plugin.VNavIPC;
 
-            // State display
-            UiGui.Text("  State: ");
+        // State display
+        UiGui.Text("  State: ");
+        ImGui.SameLine();
+        var stateColor = nav.State == NavigationState.Error ? ColorRed :
+                         nav.State == NavigationState.Idle ? ColorGrey : ColorCyan;
+        UiGui.TextColored(stateColor, nav.State.ToString());
+        if (!string.IsNullOrEmpty(nav.StateDetail))
+        {
             ImGui.SameLine();
-            var stateColor = nav.State == NavigationState.Error ? ColorRed :
-                             nav.State == NavigationState.Idle ? ColorGrey : ColorCyan;
-            UiGui.TextColored(stateColor, nav.State.ToString());
-            if (!string.IsNullOrEmpty(nav.StateDetail))
-            {
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, UiText.F($"  {nav.StateDetail}"));
-            }
+            UiGui.TextColored(ColorGrey, UiText.F($"  {nav.StateDetail}"));
+        }
 
-            // Condition indicators
-            UiGui.Text("  ");
-            ImGui.SameLine();
-            UiGui.TextColored(nav.IsMounted() ? ColorGreen : ColorGrey, nav.IsMounted() ? "[Mounted]" : "[On Foot]");
-            ImGui.SameLine();
-            UiGui.TextColored(nav.IsFlying() ? ColorCyan : ColorGrey, nav.IsFlying() ? "[Flying]" : "[Grounded]");
-            ImGui.SameLine();
-            UiGui.TextColored(nav.IsInCombat() ? ColorRed : ColorGrey, nav.IsInCombat() ? "[In Combat]" : "[No Combat]");
+        // Condition indicators
+        UiGui.Text("  ");
+        ImGui.SameLine();
+        UiGui.TextColored(nav.IsMounted() ? ColorGreen : ColorGrey, nav.IsMounted() ? "[Mounted]" : "[On Foot]");
+        ImGui.SameLine();
+        UiGui.TextColored(nav.IsFlying() ? ColorCyan : ColorGrey, nav.IsFlying() ? "[Flying]" : "[Grounded]");
+        ImGui.SameLine();
+        UiGui.TextColored(nav.IsInCombat() ? ColorRed : ColorGrey, nav.IsInCombat() ? "[In Combat]" : "[No Combat]");
 
-            if (!vnav.IsAvailable)
-            {
-                ImGui.Spacing();
-                UiGui.TextColored(ColorRed, "  vnavmesh required for navigation.");
-            }
+        if (!vnav.IsAvailable)
+        {
+            ImGui.Spacing();
+            UiGui.TextColored(ColorRed, "  vnavmesh required for navigation.");
         }
     }
 
     private void DrawPartySection()
     {
-        if (UiGui.CollapsingHeader("Party Status", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.Group))
+        if (!Plugin.ClientState.IsLoggedIn)
         {
-            if (!Plugin.ClientState.IsLoggedIn)
-            {
-                UiGui.TextColored(ColorGrey, "  Log in to check party status.");
-                return;
-            }
+            UiGui.TextColored(ColorGrey, "  Log in to check party status.");
+            return;
+        }
 
-            var party = plugin.PartyService;
-            party.UpdatePartyStatus();
+        var party = plugin.PartyService;
 
-            var memberCount = party.PartyMembers.Count;
-            UiGui.Text(UiText.F($"  Members: {memberCount}"));
-            if (memberCount > 1)
-            {
-                ImGui.SameLine();
-                var mountedCount = party.PartyMembers.Count(m => m.IsMounted);
-                UiGui.TextColored(ColorGreen, UiText.F($" ({mountedCount}/{memberCount} mounted)"));
-            }
+        var memberCount = party.PartyMembers.Count;
+        UiGui.Text(UiText.F($"  Members: {memberCount}"));
+        if (memberCount > 1)
+        {
+            ImGui.SameLine();
+            var mountedCount = party.PartyMembers.Count(m => m.IsMounted);
+            UiGui.TextColored(ColorGreen, UiText.F($" ({mountedCount}/{memberCount} mounted)"));
+        }
 
-            if (party.PartyMembers.Count > 1)
-            {
-                ImGui.Spacing();
-                var localPlayer = Plugin.ObjectTable.LocalPlayer;
-                var localPos = localPlayer?.Position ?? Vector3.Zero;
-                
-                foreach (var member in party.PartyMembers)
-                {
-                    var krangled = plugin.Configuration.KrangleNames ? KrangleService.KrangleName(member.Name) : member.Name;
-                    UiGui.Text(UiText.F($"    {krangled}"));
-                    ImGui.SameLine();
-
-                    var dx = localPos.X - member.Position.X;
-                    var dz = localPos.Z - member.Position.Z;
-                    var xzDistance = Math.Sqrt(dx * dx + dz * dz);
-                    var distText = member.IsInSameTerritory && member.HasPosition
-                        ? UiText.F($"{xzDistance:F0}y XZ")
-                        : "N/A";
-                    var territoryText = member.TerritoryStatus switch
-                    {
-                        PartyTerritoryStatus.Same => "same territory",
-                        PartyTerritoryStatus.Different => "different territory",
-                        _ => "territory unresolved",
-                    };
-                    var loadText = member.IsLoaded ? "loaded" : "unloaded";
-                    var positionText = member.PositionSource switch
-                    {
-                        PartyPositionSource.DirectActor => "actor position",
-                        PartyPositionSource.PartyList => "party-list position",
-                        _ => "position unresolved",
-                    };
-                    var mountText = member.IsMounted ? "Mounted" : "Not Mounted";
-                    var statusColor = member.IsLoaded && member.IsInSameTerritory ? ColorGreen : ColorGrey;
-                    UiGui.TextColored(
-                        statusColor,
-                        UiText.F($"[{UiText.T(mountText)}] [{UiText.T(territoryText)}, {UiText.T(loadText)}, {UiText.T(positionText)}] {distText}"));
-
-                    if (member.IsFlying)
-                    {
-                        ImGui.SameLine();
-                        UiGui.TextColored(ColorCyan, "[Flying]");
-                    }
-
-                    ImGui.SameLine();
-                    var xyz = member.HasPosition
-                        ? UiText.F("({0:F0}, {1:F0}, {2:F0})", member.Position.X, member.Position.Y, member.Position.Z)
-                        : "(No Position)";
-                    UiGui.TextColored(ColorGrey, xyz);
-                }
-            }
-
+        if (party.PartyMembers.Count > 1)
+        {
             ImGui.Spacing();
-            UiGui.Text("  Mount wait: ");
-            ImGui.SameLine();
-            UiGui.TextColored(plugin.Configuration.WaitForParty ? ColorGreen : ColorGrey,
-                plugin.Configuration.WaitForParty ? "enabled" : "off");
-            ImGui.SameLine();
-            UiGui.TextColored(plugin.Configuration.RequireAllMounted ? ColorGreen : ColorGrey,
-                plugin.Configuration.RequireAllMounted ? " | all mounted" : " | any mounted");
+            var localPlayer = Plugin.ObjectTable.LocalPlayer;
+            var localPos = localPlayer?.Position ?? Vector3.Zero;
 
-            UiGui.Text("  Dismount wait: ");
-            ImGui.SameLine();
-            UiGui.TextColored(plugin.Configuration.PartyWaitBeforeDismount ? ColorGreen : ColorGrey,
-                plugin.Configuration.PartyWaitBeforeDismount ? "enabled" : "off");
-            if (plugin.Configuration.PartyWaitBeforeDismount &&
-                plugin.Configuration.PartyWaitBeforeDismountUseCountThreshold)
+            foreach (var member in party.PartyMembers)
             {
+                var krangled = plugin.Configuration.KrangleNames ? KrangleService.KrangleName(member.Name) : member.Name;
+                UiGui.Text(UiText.F($"    {krangled}"));
                 ImGui.SameLine();
-                var requiredOthers = Math.Clamp(plugin.Configuration.PartyWaitBeforeDismountRequiredOthers, 1, 7);
-                UiGui.TextColored(ColorGrey, UiText.F($" | wait for {requiredOthers} other player(s)"));
+
+                var dx = localPos.X - member.Position.X;
+                var dz = localPos.Z - member.Position.Z;
+                var xzDistance = Math.Sqrt(dx * dx + dz * dz);
+                var distText = member.IsInSameTerritory && member.HasPosition
+                    ? UiText.F($"{xzDistance:F0}y XZ")
+                    : "N/A";
+                var territoryText = member.TerritoryStatus switch
+                {
+                    PartyTerritoryStatus.Same => "same territory",
+                    PartyTerritoryStatus.Different => "different territory",
+                    _ => "territory unresolved",
+                };
+                var loadText = member.IsLoaded ? "loaded" : "unloaded";
+                var positionText = member.PositionSource switch
+                {
+                    PartyPositionSource.DirectActor => "actor position",
+                    PartyPositionSource.PartyList => "party-list position",
+                    _ => "position unresolved",
+                };
+                var mountText = member.IsMounted ? "Mounted" : "Not Mounted";
+                var statusColor = member.IsLoaded && member.IsInSameTerritory ? ColorGreen : ColorGrey;
+                UiGui.TextColored(
+                    statusColor,
+                    UiText.F($"[{UiText.T(mountText)}] [{UiText.T(territoryText)}, {UiText.T(loadText)}, {UiText.T(positionText)}] {distText}"));
+
+                if (member.IsFlying)
+                {
+                    ImGui.SameLine();
+                    UiGui.TextColored(ColorCyan, "[Flying]");
+                }
+
+                ImGui.SameLine();
+                var xyz = member.HasPosition
+                    ? UiText.F("({0:F0}, {1:F0}, {2:F0})", member.Position.X, member.Position.Y, member.Position.Z)
+                    : "(No Position)";
+                UiGui.TextColored(ColorGrey, xyz);
             }
+        }
+
+        ImGui.Spacing();
+        UiGui.Text("  Mount wait: ");
+        ImGui.SameLine();
+        UiGui.TextColored(plugin.Configuration.WaitForParty ? ColorGreen : ColorGrey,
+            plugin.Configuration.WaitForParty ? "enabled" : "off");
+        ImGui.SameLine();
+        UiGui.TextColored(plugin.Configuration.RequireAllMounted ? ColorGreen : ColorGrey,
+            plugin.Configuration.RequireAllMounted ? " | all mounted" : " | any mounted");
+
+        UiGui.Text("  Dismount wait: ");
+        ImGui.SameLine();
+        UiGui.TextColored(plugin.Configuration.PartyWaitBeforeDismount ? ColorGreen : ColorGrey,
+            plugin.Configuration.PartyWaitBeforeDismount ? "enabled" : "off");
+        if (plugin.Configuration.PartyWaitBeforeDismount &&
+            plugin.Configuration.PartyWaitBeforeDismountUseCountThreshold)
+        {
+            ImGui.SameLine();
+            var requiredOthers = Math.Clamp(plugin.Configuration.PartyWaitBeforeDismountRequiredOthers, 1, 7);
+            UiGui.TextColored(ColorGrey, UiText.F($" | wait for {requiredOthers} other player(s)"));
         }
     }
 
     private void DrawDependencySection()
     {
-        if (UiGui.CollapsingHeader("Dependencies", ImGuiTreeNodeFlags.DefaultOpen, MaterialIcon.Settings))
+        // Required
+        UiGui.Text("Required:");
+        ImGui.Spacing();
+
+        DrawPluginStatus("  vnavmesh", plugin.VNavIPC.IsAvailable, true);
+        DrawPluginStatus("  Lifestream", plugin.IsLifestreamAvailable, true);
+        DrawPluginStatus("  ADS", plugin.IsAdsAvailable, plugin.Configuration.UseAdsInsteadOfLegacyDungeonSolver);
+
+        if (!plugin.IsLifestreamAvailable)
         {
-            // Required
-            UiGui.Text("Required:");
+            UiGui.TextColored(ColorRed, "  Lifestream missing. LootGoblin cannot issue /li travel without it.");
+        }
+
+        if (plugin.Configuration.UseAdsInsteadOfLegacyDungeonSolver && !plugin.IsAdsAvailable)
+        {
+            UiGui.TextColored(ColorRed, "  ADS dungeon handoff is enabled. Install ADS or disable it in settings.");
+        }
+
+        ImGui.Spacing();
+        if (UiGui.CollapsingHeader("Integrations"))
+        {
+            DrawPluginStatus("  Map Flag Reader", plugin.MapFlagService.IsAvailable, false);
+            DrawPluginStatus("  TextAdvance", plugin.IsTextAdvanceAvailable, false);
+            ImGui.Spacing();
+            UiGui.Text("Optional (Retainer/Saddlebag Retrieval):");
             ImGui.Spacing();
 
-            DrawPluginStatus("  vnavmesh", plugin.VNavIPC.IsAvailable, true);
-            DrawPluginStatus("  Lifestream", plugin.IsLifestreamAvailable, true);
-            DrawPluginStatus("  ADS", plugin.IsAdsAvailable, plugin.Configuration.UseAdsInsteadOfLegacyDungeonSolver);
-
-            if (!plugin.IsLifestreamAvailable)
-            {
-                UiGui.TextColored(ColorRed, "  Lifestream missing. LootGoblin cannot issue /li travel without it.");
-            }
-
-            if (plugin.Configuration.UseAdsInsteadOfLegacyDungeonSolver && !plugin.IsAdsAvailable)
-            {
-                UiGui.TextColored(ColorRed, "  ADS dungeon handoff is enabled. Install ADS or disable it in settings.");
-            }
+            DrawPluginStatus("  xadb", plugin.IsXaDatabaseAvailable, false);
+            ImGui.SameLine();
+            UiGui.TextColored(ColorGrey, "needed for retainer map lookup");
+            DrawPluginStatus("  xaslave", plugin.IsXaSlaveAvailable, false);
+            ImGui.SameLine();
+            UiGui.TextColored(ColorGrey, "needed for assisted retainer/saddlebag retrieval");
 
             ImGui.Spacing();
-            if (UiGui.CollapsingHeader("Integrations"))
+            UiGui.Text("Optional (Map Gathering):");
+            ImGui.Spacing();
+
+            DrawPluginStatus("  GatherBuddy Reborn", plugin.GatherBuddyRebornService.IsAvailable, false);
+            ImGui.SameLine();
+            UiGui.TextColored(ColorGrey, plugin.GatherBuddyRebornService.StatusText);
+
+            ImGui.Spacing();
+            UiGui.Text("Optional (Treasure Map Statistics):");
+            ImGui.Spacing();
+
+            DrawPluginStatus("  MapPartyAssist", plugin.IsMapPartyAssistAvailable, false);
+            ImGui.SameLine();
+            UiGui.TextColored(ColorGrey, "by SaMo; used for treasure map statistics");
+
+            ImGui.Spacing();
+            UiGui.Text("Optional (Combat/Rotation):");
+            ImGui.Spacing();
+
+            foreach (var rp in plugin.RotationPluginIPC.RotationPlugins)
             {
-                DrawPluginStatus("  Map Flag Reader", plugin.MapFlagService.IsAvailable, false);
-                DrawPluginStatus("  TextAdvance", plugin.IsTextAdvanceAvailable, false);
-                ImGui.Spacing();
-                UiGui.Text("Optional (Retainer/Saddlebag Retrieval):");
-                ImGui.Spacing();
-
-                DrawPluginStatus("  xadb", plugin.IsXaDatabaseAvailable, false);
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, "needed for retainer map lookup");
-                DrawPluginStatus("  xaslave", plugin.IsXaSlaveAvailable, false);
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, "needed for assisted retainer/saddlebag retrieval");
-
-                ImGui.Spacing();
-                UiGui.Text("Optional (Map Gathering):");
-                ImGui.Spacing();
-
-                DrawPluginStatus("  GatherBuddy Reborn", plugin.GatherBuddyRebornService.IsAvailable, false);
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, plugin.GatherBuddyRebornService.StatusText);
-
-                ImGui.Spacing();
-                UiGui.Text("Optional (Treasure Map Statistics):");
-                ImGui.Spacing();
-
-                DrawPluginStatus("  MapPartyAssist", plugin.IsMapPartyAssistAvailable, false);
-                ImGui.SameLine();
-                UiGui.TextColored(ColorGrey, "by SaMo; used for treasure map statistics");
-
-                ImGui.Spacing();
-                UiGui.Text("Optional (Combat/Rotation):");
-                ImGui.Spacing();
-
-                foreach (var rp in plugin.RotationPluginIPC.RotationPlugins)
+                DrawPluginStatus($"  {rp.DisplayName}", rp.IsAvailable, false);
+                if (rp.IsAvailable && rp.HasTreasureMapSupport)
                 {
-                    DrawPluginStatus($"  {rp.DisplayName}", rp.IsAvailable, false);
-                    if (rp.IsAvailable && rp.HasTreasureMapSupport)
-                    {
-                        ImGui.SameLine();
-                        UiGui.TextColored(ColorGreen, " [Map AI]");
-                    }
+                    ImGui.SameLine();
+                    UiGui.TextColored(ColorGreen, " [Map AI]");
                 }
-
-                ImGui.Spacing();
             }
 
-            if (UiGui.Button("Refresh Dependencies"))
-            {
-                plugin.VNavIPC.CheckAvailability();
-                plugin.MapFlagService.CheckAvailability();
-                plugin.RotationPluginIPC.CheckAvailability();
-                plugin.GatherBuddyRebornService.CheckAvailability(logStatus: true);
-                plugin.AddDebugLog("Dependency check refreshed.");
-            }
+            ImGui.Spacing();
+        }
+
+        if (UiGui.Button("Refresh Dependencies"))
+        {
+            plugin.VNavIPC.CheckAvailability();
+            plugin.MapFlagService.CheckAvailability();
+            plugin.RotationPluginIPC.CheckAvailability();
+            plugin.GatherBuddyRebornService.CheckAvailability(logStatus: true);
+            plugin.AddDebugLog("Dependency check refreshed.");
         }
     }
 
@@ -1761,15 +1733,12 @@ public class MainWindow : Window, IDisposable
 
     private void DrawCommandsSection()
     {
-        if (UiGui.CollapsingHeader("Commands", icon: MaterialIcon.Terminal))
-        {
-            UiGui.Text("/lootgoblin or /lg");
-            UiGui.Text("  (no args) - Toggle this window");
-            UiGui.Text("  config    - Open settings");
-            UiGui.Text("  on        - Enable bot");
-            UiGui.Text("  off       - Disable bot");
-            UiGui.Text("  status    - Print current status");
-        }
+        UiGui.Text("/lootgoblin or /lg");
+        UiGui.Text("  (no args) - Toggle this window");
+        UiGui.Text("  config    - Open settings");
+        UiGui.Text("  on        - Enable bot");
+        UiGui.Text("  off       - Disable bot");
+        UiGui.Text("  status    - Print current status");
     }
 
     private static (int tier, int level) ParseMapTierAndLevel(string description)
