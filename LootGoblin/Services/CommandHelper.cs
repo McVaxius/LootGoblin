@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
@@ -37,6 +38,10 @@ public static class CommandHelper
 
             LootGoblinActionTrace.Record("chat-command", command);
 
+            if (IsRsrCommand(command))
+                return Plugin.PluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "RotationSolver")
+                    && Plugin.CommandManager.Commands.ContainsKey("/rotation") && Plugin.CommandManager.ProcessCommand(command.TrimStart());
+
             if (Plugin.CommandManager.ProcessCommand(command))
                 return true;
 
@@ -51,6 +56,9 @@ public static class CommandHelper
 
     public static unsafe bool TrySendChatCommand(string command)
     {
+        if (IsRsrCommand(command))
+            return TrySendCommand(command);
+
         try
         {
             if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer == null)
@@ -68,6 +76,14 @@ public static class CommandHelper
             Plugin.LogError($"Command failed [{command}]: {ex.Message}");
             return false;
         }
+    }
+
+    private static bool IsRsrCommand(string command)
+    {
+        var name = command.AsSpan().TrimStart();
+        var delimiter = name.IndexOfAny(' ', '\t');
+        if (delimiter >= 0) name = name[..delimiter];
+        return name.Equals("/rotation", StringComparison.OrdinalIgnoreCase);
     }
 
     private static unsafe bool TryProcessChatBoxEntry(string command)

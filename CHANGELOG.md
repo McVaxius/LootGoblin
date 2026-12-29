@@ -1,3 +1,7 @@
+## 2026-12-29 - 1.1.1.31 - Optional rotation commands
+
+- **Fixed missing `/rotation` messages from command triggers.** Loot Goblin skips the command when Rotation Solver Reborn is unavailable and continues processing the other triggers.
+
 ## 2026-12-26 - 1.1.1.30 - Compact map and farming windows
 
 - **Updated the map workspace.** Refresh sits beside the queue heading. Wide layouts show the map list and run details together, with prices and Use price actions on the same row.
